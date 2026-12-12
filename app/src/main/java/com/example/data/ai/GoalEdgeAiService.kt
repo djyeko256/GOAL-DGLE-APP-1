@@ -57,7 +57,10 @@ data class AiDailyTipResult(
     val confOvers: Int,
     val pickGoalGoal: String,
     val oddsGoalGoal: Double,
-    val confGoalGoal: Int
+    val confGoalGoal: Int,
+    val oddsCorrectScore: Double,
+    val confCorrectScore: Int,
+    val altCorrectScores: String
 )
 
 data class CustomAnalysisResult(
@@ -74,6 +77,9 @@ data class CustomAnalysisResult(
     val oddsGoalGoal: Double,
     val confGoalGoal: Int,
     val predictedScore: String,
+    val oddsCorrectScore: Double,
+    val confCorrectScore: Int,
+    val altCorrectScores: String,
     val tacticalSummary: String,
     val riskFactors: String
 )
@@ -100,7 +106,10 @@ class GoalEdgeAiService {
                         "isBankerOfDay" to Schema.boolean(description = "True only for the 1 or 2 strongest, lowest-risk fixtures of the day"),
                         "keyReason" to Schema.string(description = "Concise 1-2 sentence tactical rationale covering result, goals total, and BTTS angle"),
                         "alternativeSafePick" to Schema.string(description = "Conservative backup selection e.g. Over 1.5 Goals or 1X"),
-                        "predictedScore" to Schema.string(description = "Projected scoreline e.g. 2 - 1"),
+                        "predictedScore" to Schema.string(description = "Full-time (90 min, excluding extra time/penalties) correct scoreline formatted as H - A e.g. 2 - 1"),
+                        "oddsCorrectScore" to Schema.double(description = "Realistic decimal odds for exact full-time predictedScore e.g. 6.50 to 22.0"),
+                        "confCorrectScore" to Schema.integer(description = "Realistic probability 10 to 42 for exact full-time predictedScore"),
+                        "altCorrectScores" to Schema.string(description = "2 backup full-time correct scorelines with odds e.g. 1 - 0 @6.50 • 2 - 0 @8.20"),
                         "pick1X2" to Schema.string(description = "1X2 or Double Chance prediction e.g. Home (1), Draw (X), Away (2), 1X, or X2"),
                         "odds1X2" to Schema.double(description = "Realistic decimal odds for pick1X2"),
                         "conf1X2" to Schema.integer(description = "Confidence 55 to 94 for pick1X2"),
@@ -112,7 +121,7 @@ class GoalEdgeAiService {
                         "confGoalGoal" to Schema.integer(description = "Confidence 55 to 94 for pickGoalGoal")
                     )
                 ),
-                description = "Structured 1X2, Overs, and Goal Goal tips for each input fixture"
+                description = "Structured 1X2, Overs, Goal Goal, and Full-Time Correct Score tips for each input fixture"
             )
         )
     )
@@ -131,8 +140,11 @@ class GoalEdgeAiService {
             "pickGoalGoal" to Schema.string(description = "Goal Goal call: GG (Both Score) or NG (No Goal)"),
             "oddsGoalGoal" to Schema.double(description = "Decimal odds for pickGoalGoal"),
             "confGoalGoal" to Schema.integer(description = "Confidence 55 to 94 for pickGoalGoal"),
-            "predictedScore" to Schema.string(description = "Projected scoreline e.g. 2 - 1"),
-            "tacticalSummary" to Schema.string(description = "2-3 sentences covering 1X2 edge, goal tempo for Overs, and BTTS/GG outlook"),
+            "predictedScore" to Schema.string(description = "Full-time (90 min) correct scoreline formatted as H - A e.g. 2 - 1"),
+            "oddsCorrectScore" to Schema.double(description = "Realistic decimal odds for exact full-time predictedScore e.g. 6.50 to 22.0"),
+            "confCorrectScore" to Schema.integer(description = "Realistic probability 10 to 42 for exact full-time predictedScore"),
+            "altCorrectScores" to Schema.string(description = "2 backup full-time correct scorelines with odds e.g. 1 - 0 @6.50 • 2 - 0 @8.20"),
+            "tacticalSummary" to Schema.string(description = "2-3 sentences covering 1X2 edge, goal tempo for Overs, BTTS/GG outlook, and full-time score projection"),
             "riskFactors" to Schema.string(description = "1-2 sentences highlighting upset or variance risks")
         )
     )
@@ -140,15 +152,16 @@ class GoalEdgeAiService {
     private val systemPrompt = content {
         text(
             """
-            You are GoalEdge, a disciplined football betting analyst covering three core markets on every match:
+            You are GoalEdge, a disciplined football betting analyst covering four core full-time (90-minute) markets on every match:
             1) 1X2 (Home Win 1, Draw X, Away Win 2, or safe Double Chance 1X / X2)
             2) Overs (Over 1.5, Over 2.5, Under 2.5, Under 3.5 Goals)
             3) Goal Goal (GG = Both Teams to Score Yes, NG = Both Teams to Score No)
+            4) Correct Score (Full Time 90', excluding extra time/penalties): predictedScore ("H - A"), oddsCorrectScore, confCorrectScore (10-42), and altCorrectScores
 
             Rules:
             - Always populate pick1X2, pickOvers, and pickGoalGoal consistently with predictedScore (for example, if predictedScore is "2 - 1", Overs should align with Over 2.5 or Over 1.5 and Goal Goal should be "GG (Both Score)"; if "2 - 0", Goal Goal should be "NG (No Goal)").
-            - Never claim 100% certainty; keep confidence realistic between 55 and 94.
-            - Set recommendedPick to the single highest-probability pick across the three markets and set marketCategory to "1X2", "Overs", or "Goal Goal".
+            - Never claim 100% certainty; keep 1X2/Overs/GG confidence between 55 and 94 and exact Full-Time Correct Score probability between 10 and 42.
+            - Set recommendedPick to the single highest-probability pick across 1X2, Overs, or Goal Goal and set marketCategory to "1X2", "Overs", or "Goal Goal".
             - Use exact matchId values provided in the prompt.
             """.trimIndent()
         )
@@ -260,7 +273,7 @@ class GoalEdgeAiService {
         }
 
         val prompt = """
-            Analyze these real football fixtures for $dateKey and generate 1X2, Overs, and Goal Goal (GG/NG) predictions for every match.
+            Analyze these real football fixtures for $dateKey and generate 1X2, Overs, Goal Goal (GG/NG), and Full-Time Correct Score predictions for every match.
             Mark only the 1 or 2 strongest, lowest-risk fixtures with isBankerOfDay = true.
             Fixtures:
             $fixtureSummary
@@ -300,7 +313,7 @@ class GoalEdgeAiService {
                     isBankerOfDay = obj.optBoolean("isBankerOfDay", false),
                     keyReason = obj.optString("keyReason", ""),
                     alternativeSafePick = obj.optString("alternativeSafePick", "Over 1.5"),
-                    predictedScore = obj.optString("predictedScore", "2 - 1"),
+                    predictedScore = normalizeScoreline(obj.optString("predictedScore", "2 - 1")),
                     pick1X2 = obj.optString("pick1X2", "1X"),
                     odds1X2 = obj.optDouble("odds1X2", 1.45).coerceIn(1.10, 12.0),
                     conf1X2 = obj.optInt("conf1X2", 75).coerceIn(55, 96),
@@ -309,7 +322,10 @@ class GoalEdgeAiService {
                     confOvers = obj.optInt("confOvers", 78).coerceIn(55, 96),
                     pickGoalGoal = obj.optString("pickGoalGoal", "GG (Both Score)"),
                     oddsGoalGoal = obj.optDouble("oddsGoalGoal", 1.75).coerceIn(1.10, 12.0),
-                    confGoalGoal = obj.optInt("confGoalGoal", 70).coerceIn(55, 96)
+                    confGoalGoal = obj.optInt("confGoalGoal", 70).coerceIn(55, 96),
+                    oddsCorrectScore = obj.optDouble("oddsCorrectScore", 7.50).coerceIn(3.50, 50.0),
+                    confCorrectScore = obj.optInt("confCorrectScore", 22).coerceIn(8, 45),
+                    altCorrectScores = obj.optString("altCorrectScores", "")
                 )
             )
         }
@@ -323,12 +339,12 @@ class GoalEdgeAiService {
         notes: String
     ): CustomAnalysisResult {
         val prompt = buildString {
-            append("Analyze this football fixture across 1X2, Overs (Goals), and Goal Goal (GG/NG):\n")
+            append("Analyze this football fixture across 1X2, Overs (Goals), Goal Goal (GG/NG), and Full-Time Correct Score:\n")
             append("Home Team: $homeTeam\n")
             append("Away Team: $awayTeam\n")
             if (league.isNotBlank()) append("Competition: $league\n")
             if (notes.isNotBlank()) append("Additional context: $notes\n")
-            append("Provide safestPick, pick1X2, pickOvers, pickGoalGoal with odds and confidence for each, plus projected scoreline, tactical summary, and risk factors.")
+            append("Provide safestPick, pick1X2, pickOvers, pickGoalGoal, and full-time predictedScore with realistic odds and confidence for each, plus backup FT scorelines, tactical summary, and risk factors.")
         }
 
         val jsonString = runWithFallback(
@@ -363,9 +379,17 @@ class GoalEdgeAiService {
             pickGoalGoal = obj.optString("pickGoalGoal", "GG (Both Score)"),
             oddsGoalGoal = obj.optDouble("oddsGoalGoal", 1.72).coerceIn(1.10, 12.0),
             confGoalGoal = obj.optInt("confGoalGoal", 72).coerceIn(55, 95),
-            predictedScore = obj.optString("predictedScore", "2 - 1"),
+            predictedScore = normalizeScoreline(obj.optString("predictedScore", "2 - 1")),
+            oddsCorrectScore = obj.optDouble("oddsCorrectScore", 7.50).coerceIn(3.50, 50.0),
+            confCorrectScore = obj.optInt("confCorrectScore", 22).coerceIn(8, 45),
+            altCorrectScores = obj.optString("altCorrectScores", ""),
             tacticalSummary = obj.optString("tacticalSummary", ""),
             riskFactors = obj.optString("riskFactors", "")
         )
+    }
+
+    private fun normalizeScoreline(raw: String): String {
+        val match = Regex("""(\d+)\s*[-:]\s*(\d+)""").find(raw) ?: return raw.trim().ifBlank { "2 - 1" }
+        return "${match.groupValues[1]} - ${match.groupValues[2]}"
     }
 }

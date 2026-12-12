@@ -50,6 +50,9 @@ data class DailyTipEntity(
     val pickGoalGoal: String,
     val oddsGoalGoal: Double,
     val confGoalGoal: Int,
+    val oddsCorrectScore: Double = 7.50,
+    val confCorrectScore: Int = 22,
+    val altCorrectScores: String = "",
     val isBookmarked: Boolean = false,
     val outcomeStatus: String = "PENDING",
     val generatedAt: Long = System.currentTimeMillis()
@@ -88,6 +91,9 @@ data class CustomAnalysisEntity(
     val oddsGoalGoal: Double,
     val confGoalGoal: Int,
     val predictedScore: String,
+    val oddsCorrectScore: Double = 7.50,
+    val confCorrectScore: Int = 22,
+    val altCorrectScores: String = "",
     val tacticalSummary: String,
     val riskFactors: String,
     val createdAt: Long = System.currentTimeMillis(),
@@ -188,7 +194,7 @@ interface GoalEdgeDao {
 
 @Database(
     entities = [DailyTipEntity::class, SlipPickEntity::class, CustomAnalysisEntity::class],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 abstract class GoalEdgeDatabase : RoomDatabase() {

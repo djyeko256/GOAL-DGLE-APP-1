@@ -110,6 +110,18 @@
           "type": "integer",
           "description": "Goal Goal confidence percentage."
         },
+        "oddsCorrectScore": {
+          "type": "number",
+          "description": "Full-time correct score decimal odds."
+        },
+        "confCorrectScore": {
+          "type": "integer",
+          "description": "Full-time correct score probability percentage."
+        },
+        "altCorrectScores": {
+          "type": "string",
+          "description": "Backup full-time correct scorelines."
+        },
         "bookmarked": {
           "type": "boolean",
           "description": "Whether the user bookmarked this tip."
@@ -299,7 +311,19 @@
         },
         "predictedScore": {
           "type": "string",
-          "description": "Predicted scoreline."
+          "description": "Predicted full-time scoreline."
+        },
+        "oddsCorrectScore": {
+          "type": "number",
+          "description": "Full-time correct score decimal odds."
+        },
+        "confCorrectScore": {
+          "type": "integer",
+          "description": "Full-time correct score probability percentage."
+        },
+        "altCorrectScores": {
+          "type": "string",
+          "description": "Backup full-time correct scorelines."
         },
         "tacticalSummary": {
           "type": "string",

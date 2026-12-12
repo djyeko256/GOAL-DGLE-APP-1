@@ -13,6 +13,8 @@ import com.example.data.remote.FirestoreSyncRepository
 import com.example.data.remote.FirestoreTrackedTip
 import com.example.data.remote.FixtureItem
 import com.example.data.remote.SUPPORTED_LEAGUES
+import com.example.data.remote.TOP_FLIGHT_LEAGUE_SLUGS
+import com.example.data.remote.TheSportsDbApi
 import com.example.data.remote.toCustomAnalysisEntity
 import com.example.data.remote.toDailyTipEntity
 import com.example.data.remote.toFixtureItem
@@ -33,7 +35,8 @@ enum class MarketPickType(val idSuffix: String, val tagLabel: String) {
     PRIMARY("", "Banker"),
     ONE_X_TWO("_1x2", "1X2"),
     OVERS("_overs", "Overs"),
-    GOAL_GOAL("_gg", "Goal Goal")
+    GOAL_GOAL("_gg", "Goal Goal"),
+    CORRECT_SCORE("_cs", "FT Score")
 }
 
 sealed interface RefreshResult {
@@ -46,7 +49,8 @@ class TipsRepository(
     private val api: EspnSoccerApi,
     private val aiService: GoalEdgeAiService,
     private val dao: GoalEdgeDao,
-    private val firestoreSync: FirestoreSyncRepository
+    private val firestoreSync: FirestoreSyncRepository,
+    private val tsdbApi: TheSportsDbApi = TheSportsDbApi.create()
 ) {
     fun observeTipsForDate(dateKey: String): Flow<List<DailyTipEntity>> =
         dao.observeTipsByDate(dateKey)
@@ -96,7 +100,7 @@ class TipsRepository(
         val existingByMatchId = existingForDate.associateBy { it.matchId }
 
         return try {
-            val fixtures = fetchFixtures(espnDate, leagueSlug).take(10)
+            val fixtures = fetchFixtures(dateKey, espnDate, leagueSlug).take(15)
             if (fixtures.isEmpty()) {
                 return RefreshResult.EmptyFixtures(dateKey, leagueSlug)
             }
@@ -191,6 +195,9 @@ class TipsRepository(
                     pickGoalGoal = ai.pickGoalGoal,
                     oddsGoalGoal = ai.oddsGoalGoal,
                     confGoalGoal = ai.confGoalGoal,
+                    oddsCorrectScore = ai.oddsCorrectScore,
+                    confCorrectScore = ai.confCorrectScore,
+                    altCorrectScores = ai.altCorrectScores,
                     isBookmarked = previous?.isBookmarked ?: false,
                     outcomeStatus = autoOutcome
                 )
@@ -218,43 +225,140 @@ class TipsRepository(
         }
     }
 
-    private suspend fun fetchFixtures(espnDate: String, leagueSlug: String): List<FixtureItem> {
-        if (leagueSlug != "all") {
-            val leagueLabel = SUPPORTED_LEAGUES.firstOrNull { it.slug == leagueSlug }?.label ?: leagueSlug
-            val response = api.getScoreboard(league = leagueSlug, dates = espnDate)
-            val resolvedName = response.leagues?.firstOrNull()?.name ?: leagueLabel
-            return response.events.orEmpty()
-                .mapNotNull { it.toFixtureItem(leagueSlug = leagueSlug, fallbackLeagueName = resolvedName) }
+    private suspend fun fetchFixtures(
+        dateKey: String,
+        espnDate: String,
+        leagueSlug: String
+    ): List<FixtureItem> {
+        if (leagueSlug == "all") {
+            val topFixtures = coroutineScope {
+                TOP_FLIGHT_LEAGUE_SLUGS.map { slug ->
+                    async {
+                        fetchSingleLeagueFixtures(
+                            dateKey = dateKey,
+                            espnDate = espnDate,
+                            leagueSlug = slug,
+                            allowUpcomingFallback = false
+                        )
+                    }
+                }.awaitAll().flatten()
+            }
+            if (topFixtures.isNotEmpty()) {
+                return topFixtures.distinctBy { it.matchId }
+            }
+            val globalResponse = api.getScoreboard(league = "all", dates = espnDate)
+            val globalLeagueName = globalResponse.leagues?.firstOrNull()?.name ?: "International Football"
+            return globalResponse.events.orEmpty()
+                .mapNotNull { it.toFixtureItem(leagueSlug = "all", fallbackLeagueName = globalLeagueName) }
         }
 
-        val majorSlugs = listOf("eng.1", "esp.1", "ita.1", "ger.1", "fra.1", "uefa.champions")
-        val majorFixtures = coroutineScope {
-            majorSlugs.map { slug ->
-                async {
-                    try {
-                        val label = SUPPORTED_LEAGUES.firstOrNull { it.slug == slug }?.label ?: slug
-                        val response = api.getScoreboard(league = slug, dates = espnDate)
-                        val resolvedName = response.leagues?.firstOrNull()?.name ?: label
-                        response.events.orEmpty()
-                            .mapNotNull { it.toFixtureItem(leagueSlug = slug, fallbackLeagueName = resolvedName) }
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        Log.w(TAG, "League $slug fetch failed", e)
-                        emptyList()
+        if (leagueSlug.startsWith("country:")) {
+            val country = leagueSlug.removePrefix("country:")
+            val countryLeagues = SUPPORTED_LEAGUES.filter { it.country == country }
+            val exactMatches = coroutineScope {
+                countryLeagues.map { league ->
+                    async {
+                        fetchSingleLeagueFixtures(
+                            dateKey = dateKey,
+                            espnDate = espnDate,
+                            leagueSlug = league.slug,
+                            allowUpcomingFallback = false
+                        )
+                    }
+                }.awaitAll().flatten().distinctBy { it.matchId }
+            }
+            if (exactMatches.isNotEmpty()) {
+                return exactMatches
+            }
+            return coroutineScope {
+                countryLeagues.filter { it.tsdbLeagueId != null }.map { league ->
+                    async {
+                        fetchSingleLeagueFixtures(
+                            dateKey = dateKey,
+                            espnDate = espnDate,
+                            leagueSlug = league.slug,
+                            allowUpcomingFallback = true
+                        )
+                    }
+                }.awaitAll().flatten().distinctBy { it.matchId }
+            }
+        }
+
+        return fetchSingleLeagueFixtures(
+            dateKey = dateKey,
+            espnDate = espnDate,
+            leagueSlug = leagueSlug,
+            allowUpcomingFallback = true
+        )
+    }
+
+    private suspend fun fetchSingleLeagueFixtures(
+        dateKey: String,
+        espnDate: String,
+        leagueSlug: String,
+        allowUpcomingFallback: Boolean
+    ): List<FixtureItem> {
+        val leagueOption = SUPPORTED_LEAGUES.firstOrNull { it.slug == leagueSlug }
+        val leagueLabel = leagueOption?.label ?: leagueSlug
+
+        if (leagueOption?.tsdbLeagueId != null) {
+            return try {
+                val tsdbId = leagueOption.tsdbLeagueId
+                val dayEvents = runCatching {
+                    tsdbApi.getEventsByDay(
+                        date = dateKey,
+                        leagueName = leagueOption.tsdbLeagueName
+                    ).events.orEmpty()
+                }.getOrDefault(emptyList())
+                val nextEvents = runCatching {
+                    tsdbApi.getNextEvents(tsdbId).events.orEmpty()
+                }.getOrDefault(emptyList())
+                val pastEvents = runCatching {
+                    tsdbApi.getPastEvents(tsdbId).events.orEmpty()
+                }.getOrDefault(emptyList())
+
+                val allCombined = (dayEvents + nextEvents + pastEvents)
+                    .distinctBy { it.idEvent }
+                val onDate = allCombined
+                    .filter { it.dateEvent == dateKey }
+                    .mapNotNull {
+                        it.toFixtureItem(
+                            leagueSlug = leagueSlug,
+                            fallbackLeagueName = leagueLabel,
+                            includeDateInDisplay = false
+                        )
+                    }
+                if (onDate.isNotEmpty() || !allowUpcomingFallback) {
+                    onDate
+                } else {
+                    val fallbackSource = nextEvents.ifEmpty { pastEvents.take(5) }
+                    fallbackSource.take(5).mapNotNull {
+                        it.toFixtureItem(
+                            leagueSlug = leagueSlug,
+                            fallbackLeagueName = leagueLabel,
+                            includeDateInDisplay = true
+                        )
                     }
                 }
-            }.awaitAll().flatten()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "TheSportsDB league $leagueSlug fetch failed", e)
+                emptyList()
+            }
         }
 
-        if (majorFixtures.isNotEmpty()) {
-            return majorFixtures.distinctBy { it.matchId }
+        return try {
+            val response = api.getScoreboard(league = leagueSlug, dates = espnDate)
+            val resolvedName = response.leagues?.firstOrNull()?.name ?: leagueLabel
+            response.events.orEmpty()
+                .mapNotNull { it.toFixtureItem(leagueSlug = leagueSlug, fallbackLeagueName = resolvedName) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "ESPN league $leagueSlug fetch failed", e)
+            emptyList()
         }
-
-        val globalResponse = api.getScoreboard(league = "all", dates = espnDate)
-        val globalLeagueName = globalResponse.leagues?.firstOrNull()?.name ?: "International Football"
-        return globalResponse.events.orEmpty()
-            .mapNotNull { it.toFixtureItem(leagueSlug = "all", fallbackLeagueName = globalLeagueName) }
     }
 
     suspend fun toggleBookmark(tipId: String, currentlyBookmarked: Boolean): Result<Unit> {
@@ -289,6 +393,7 @@ class TipsRepository(
             MarketPickType.ONE_X_TWO -> Triple(tip.pick1X2, tip.odds1X2, tip.conf1X2)
             MarketPickType.OVERS -> Triple(tip.pickOvers, tip.oddsOvers, tip.confOvers)
             MarketPickType.GOAL_GOAL -> Triple(tip.pickGoalGoal, tip.oddsGoalGoal, tip.confGoalGoal)
+            MarketPickType.CORRECT_SCORE -> Triple("FT ${tip.predictedScore}", tip.oddsCorrectScore, tip.confCorrectScore)
         }
         val syncResult = if (currentlyInSlip) {
             dao.deleteSlipPick(slipId)
@@ -321,6 +426,7 @@ class TipsRepository(
             MarketPickType.ONE_X_TWO -> Triple(analysis.pick1X2, analysis.odds1X2, analysis.conf1X2)
             MarketPickType.OVERS -> Triple(analysis.pickOvers, analysis.oddsOvers, analysis.confOvers)
             MarketPickType.GOAL_GOAL -> Triple(analysis.pickGoalGoal, analysis.oddsGoalGoal, analysis.confGoalGoal)
+            MarketPickType.CORRECT_SCORE -> Triple("FT ${analysis.predictedScore}", analysis.oddsCorrectScore, analysis.confCorrectScore)
         }
         val pick = SlipPickEntity(
             tipId = slipId,
@@ -400,6 +506,9 @@ class TipsRepository(
             oddsGoalGoal = result.oddsGoalGoal,
             confGoalGoal = result.confGoalGoal,
             predictedScore = result.predictedScore,
+            oddsCorrectScore = result.oddsCorrectScore,
+            confCorrectScore = result.confCorrectScore,
+            altCorrectScores = result.altCorrectScores,
             tacticalSummary = result.tacticalSummary,
             riskFactors = result.riskFactors,
             remoteDocId = docId
@@ -444,6 +553,15 @@ class TipsRepository(
         val p = pick.lowercase(Locale.US)
         val total = h + a
 
+        val scorePickMatch = FULL_TIME_SCORE_PICK_REGEX.matchEntire(p.trim())
+        if (scorePickMatch != null) {
+            val predH = scorePickMatch.groupValues[1].toIntOrNull()
+            val predA = scorePickMatch.groupValues[2].toIntOrNull()
+            if (predH != null && predA != null) {
+                return if (predH == h && predA == a) "WON" else "LOST"
+            }
+        }
+
         return when {
             "1x" in p || "home or draw" in p -> if (h >= a) "WON" else "LOST"
             "x2" in p || "away or draw" in p -> if (a >= h) "WON" else "LOST"
@@ -461,6 +579,30 @@ class TipsRepository(
             else -> "PENDING"
         }
     }
+
+    private companion object {
+        val FULL_TIME_SCORE_PICK_REGEX = Regex("""^(?:ft\s*|cs\s*)?(\d+)\s*[-:]\s*(\d+)$""")
+    }
+}
+
+fun parseScorePair(scoreText: String): Pair<Int, Int>? {
+    val match = Regex("""(\d+)\s*[-:]\s*(\d+)""").find(scoreText) ?: return null
+    val home = match.groupValues[1].toIntOrNull() ?: return null
+    val away = match.groupValues[2].toIntOrNull() ?: return null
+    return home to away
+}
+
+fun isFullTimeCorrectScoreHit(
+    predictedScore: String,
+    homeScore: String,
+    awayScore: String,
+    matchStatus: String
+): Boolean? {
+    if (matchStatus != "post") return null
+    val actualHome = homeScore.trim().toIntOrNull() ?: return null
+    val actualAway = awayScore.trim().toIntOrNull() ?: return null
+    val (predHome, predAway) = parseScorePair(predictedScore) ?: return null
+    return predHome == actualHome && predAway == actualAway
 }
 
 fun dateKeyOffset(daysOffset: Int): String {

@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.local.DailyTipEntity
 import com.example.data.repository.MarketPickType
+import com.example.data.repository.isFullTimeCorrectScoreHit
 import com.example.ui.components.ConfidenceBadge
 import com.example.ui.components.MarketTrioGrid
 import com.example.ui.components.OutcomeStatusPill
@@ -58,6 +59,7 @@ import com.example.ui.components.ResponsibleDisclaimerCard
 import com.example.ui.components.TeamCrest
 import com.example.ui.theme.LocalGoalEdgeColors
 import com.example.ui.theme.MonoMetricLarge
+import com.example.ui.theme.MonoMetricMedium
 import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -248,7 +250,7 @@ fun MatchDetailScreen(
                 }
             }
 
-            // All 3 Core Markets Card (1X2, Overs, Goal Goal)
+            // All 4 Core Markets Card (1X2, Overs, Goal Goal, FT Correct Score)
             item {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
@@ -260,7 +262,7 @@ fun MatchDetailScreen(
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         Text(
-                            text = "1X2 • OVERS • GOAL GOAL (TAP TO ADD TO SLIP)",
+                            text = "1X2 • OVERS • GOAL GOAL • FT CORRECT SCORE",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.primary
                         )
@@ -278,12 +280,127 @@ fun MatchDetailScreen(
                             oddsGoalGoal = tip.oddsGoalGoal,
                             confGoalGoal = tip.confGoalGoal,
                             inSlipGoalGoal = "${tip.id}${MarketPickType.GOAL_GOAL.idSuffix}" in slipIds,
+                            predictedScore = tip.predictedScore,
+                            oddsCorrectScore = tip.oddsCorrectScore,
+                            confCorrectScore = tip.confCorrectScore,
+                            inSlipCorrectScore = "${tip.id}${MarketPickType.CORRECT_SCORE.idSuffix}" in slipIds,
                             testTagPrefix = "detail_market",
                             onToggleMarket = { marketType ->
                                 val targetId = "${tip.id}${marketType.idSuffix}"
                                 onToggleSlip(tip, marketType, targetId in slipIds)
                             }
                         )
+                    }
+                }
+            }
+
+            // Dedicated Full-Time Correct Score (90') Breakdown & Verification Card
+            item {
+                val csSlipId = "${tip.id}${MarketPickType.CORRECT_SCORE.idSuffix}"
+                val csInSlip = csSlipId in slipIds
+                val csHit = isFullTimeCorrectScoreHit(
+                    predictedScore = tip.predictedScore,
+                    homeScore = tip.homeScore,
+                    awayScore = tip.awayScore,
+                    matchStatus = tip.matchStatus
+                )
+
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("detail_correct_score_card"),
+                    shape = MaterialTheme.shapes.medium,
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainer
+                    ),
+                    border = BorderStroke(
+                        1.dp,
+                        when (csHit) {
+                            true -> semantic.wonBadge
+                            false -> semantic.lostBadge.copy(alpha = 0.6f)
+                            null -> MaterialTheme.colorScheme.outlineVariant
+                        }
+                    )
+                ) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "FULL-TIME CORRECT SCORE (90')",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            if (csHit != null) {
+                                OutcomeStatusPill(status = if (csHit) "WON" else "LOST")
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "FT ${tip.predictedScore}",
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "${tip.confCorrectScore}% exact-score probability",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Text(
+                                text = String.format(Locale.US, "@%.2f", tip.oddsCorrectScore),
+                                style = MonoMetricMedium,
+                                color = semantic.bankerGold
+                            )
+                        }
+
+                        if (tip.altCorrectScores.isNotBlank()) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = "Backup FT lines: ${tip.altCorrectScores}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+
+                        if (tip.matchStatus == "post" && tip.homeScore.isNotBlank() && tip.awayScore.isNotBlank()) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = "Actual Full-Time Result: ${tip.homeScore} - ${tip.awayScore} (${tip.statusDetail})",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = if (csHit == true) semantic.wonBadge else MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(12.dp))
+                        OutlinedButton(
+                            onClick = { onToggleSlip(tip, MarketPickType.CORRECT_SCORE, csInSlip) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("detail_add_cs_slip_button")
+                        ) {
+                            Icon(
+                                imageVector = if (csInSlip) Icons.Filled.Check else Icons.Filled.Add,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                if (csInSlip) "FT Correct Score In Slip" else "Add FT Correct Score to Slip"
+                            )
+                        }
                     }
                 }
             }
@@ -406,7 +523,7 @@ fun MatchDetailScreen(
                                 appendLine("1X2: ${tip.pick1X2} @${String.format(Locale.US, "%.2f", tip.odds1X2)}")
                                 appendLine("Overs: ${tip.pickOvers} @${String.format(Locale.US, "%.2f", tip.oddsOvers)}")
                                 appendLine("Goal Goal: ${tip.pickGoalGoal} @${String.format(Locale.US, "%.2f", tip.oddsGoalGoal)}")
-                                appendLine("Projected Score: ${tip.predictedScore}")
+                                appendLine("Correct Score (FT): ${tip.predictedScore} @${String.format(Locale.US, "%.2f", tip.oddsCorrectScore)}")
                             }
                             val intent = Intent(Intent.ACTION_SEND).apply {
                                 type = "text/plain"

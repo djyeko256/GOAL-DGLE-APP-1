@@ -43,6 +43,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.data.local.DailyTipEntity
+import com.example.data.repository.isFullTimeCorrectScoreHit
 import com.example.ui.components.OutcomeStatusPill
 import com.example.ui.components.ResponsibleDisclaimerCard
 import com.example.ui.theme.LocalGoalEdgeColors
@@ -237,8 +238,28 @@ fun TrackerScreen(
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         if (tip.homeScore.isNotBlank() && tip.awayScore.isNotBlank()) {
+                            val csHit = isFullTimeCorrectScoreHit(
+                                predictedScore = tip.predictedScore,
+                                homeScore = tip.homeScore,
+                                awayScore = tip.awayScore,
+                                matchStatus = tip.matchStatus
+                            )
                             Text(
-                                text = "Score: ${tip.homeScore} - ${tip.awayScore} (${tip.statusDetail})",
+                                text = when (csHit) {
+                                    true -> "FT: ${tip.homeScore} - ${tip.awayScore} (${tip.statusDetail}) • Correct Score WON (${tip.predictedScore})"
+                                    false -> "FT: ${tip.homeScore} - ${tip.awayScore} (${tip.statusDetail}) • Proj CS: ${tip.predictedScore}"
+                                    null -> "Score: ${tip.homeScore} - ${tip.awayScore} (${tip.statusDetail}) • Proj CS: ${tip.predictedScore}"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (csHit == true) {
+                                    semantic.wonBadge
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                }
+                            )
+                        } else if (tip.predictedScore.isNotBlank()) {
+                            Text(
+                                text = "Proj FT Correct Score: ${tip.predictedScore}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )

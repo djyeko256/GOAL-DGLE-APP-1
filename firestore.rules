@@ -69,6 +69,9 @@ service cloud.firestore {
              isBoundedString(data.pickGoalGoal, 120) &&
              isValidOdds(data.oddsGoalGoal) &&
              isValidConfidence(data.confGoalGoal) &&
+             (!('oddsCorrectScore' in data.keys()) || isValidOdds(data.oddsCorrectScore)) &&
+             (!('confCorrectScore' in data.keys()) || isValidConfidence(data.confCorrectScore)) &&
+             (!('altCorrectScores' in data.keys()) || isBoundedString(data.altCorrectScores, 160)) &&
              data.bookmarked is bool &&
              data.outcomeStatus in ['PENDING', 'WON', 'LOST'] &&
              data.createdAt is timestamp &&
@@ -107,6 +110,9 @@ service cloud.firestore {
              isValidOdds(data.oddsGoalGoal) &&
              isValidConfidence(data.confGoalGoal) &&
              isBoundedString(data.predictedScore, 32) &&
+             (!('oddsCorrectScore' in data.keys()) || isValidOdds(data.oddsCorrectScore)) &&
+             (!('confCorrectScore' in data.keys()) || isValidConfidence(data.confCorrectScore)) &&
+             (!('altCorrectScores' in data.keys()) || isBoundedString(data.altCorrectScores, 160)) &&
              isBoundedString(data.tacticalSummary, 2000) &&
              isBoundedString(data.riskFactors, 1000) &&
              data.createdAt is timestamp &&
@@ -135,6 +141,7 @@ service cloud.firestore {
                          'bankerPick', 'keyReason', 'alternativeSafePick', 'predictedScore',
                          'pick1X2', 'odds1X2', 'conf1X2', 'pickOvers', 'oddsOvers', 'confOvers',
                          'pickGoalGoal', 'oddsGoalGoal', 'confGoalGoal',
+                         'oddsCorrectScore', 'confCorrectScore', 'altCorrectScores',
                          'bookmarked', 'outcomeStatus', 'createdAt', 'updatedAt'
                        ]) &&
                        incoming().createdAt <= request.time &&
@@ -158,7 +165,8 @@ service cloud.firestore {
                            'riskLevel', 'estimatedOdds', 'bankerPick', 'keyReason',
                            'alternativeSafePick', 'predictedScore', 'pick1X2', 'odds1X2', 'conf1X2',
                            'pickOvers', 'oddsOvers', 'confOvers', 'pickGoalGoal', 'oddsGoalGoal',
-                           'confGoalGoal', 'bookmarked', 'outcomeStatus', 'updatedAt'
+                           'confGoalGoal', 'oddsCorrectScore', 'confCorrectScore', 'altCorrectScores',
+                           'bookmarked', 'outcomeStatus', 'updatedAt'
                          ])
                        );
 
@@ -220,7 +228,8 @@ service cloud.firestore {
                          'pick1X2', 'odds1X2', 'conf1X2',
                          'pickOvers', 'oddsOvers', 'confOvers',
                          'pickGoalGoal', 'oddsGoalGoal', 'confGoalGoal',
-                         'predictedScore', 'tacticalSummary', 'riskFactors',
+                         'predictedScore', 'oddsCorrectScore', 'confCorrectScore', 'altCorrectScores',
+                         'tacticalSummary', 'riskFactors',
                          'createdAt', 'updatedAt'
                        ]) &&
                        incoming().createdAt <= request.time &&

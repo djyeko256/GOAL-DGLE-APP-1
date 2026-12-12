@@ -10,6 +10,7 @@ import com.example.data.local.PreferencesRepository
 import com.example.data.local.SlipPickEntity
 import com.example.data.local.UserPreferences
 import com.example.data.remote.FirestoreSyncRepository
+import com.example.data.remote.SUPPORTED_LEAGUES
 import com.example.data.repository.MarketPickType
 import com.example.data.repository.RefreshResult
 import com.example.data.repository.TipsRepository
@@ -33,7 +34,8 @@ enum class MarketFocusFilter(val label: String) {
     ALL("All Markets"),
     ONE_X_TWO("1X2"),
     OVERS("Overs"),
-    GOAL_GOAL("Goal Goal (GG)")
+    GOAL_GOAL("Goal Goal (GG)"),
+    CORRECT_SCORE("Correct Score (FT)")
 }
 
 sealed interface RefreshUiState {
@@ -126,12 +128,20 @@ class GoalEdgeViewModel(
     }.flatMapLatest { filter ->
         repository.observeTipsForDate(filter.dateKey).combine(MutableStateFlow(filter)) { tips, f ->
             val filtered = tips.filter { tip ->
-                val matchesLeague = f.leagueSlug == "all" || tip.leagueSlug == f.leagueSlug
+                val matchesLeague = when {
+                    f.leagueSlug == "all" -> true
+                    f.leagueSlug.startsWith("country:") -> {
+                        val country = f.leagueSlug.removePrefix("country:")
+                        SUPPORTED_LEAGUES.any { it.country == country && it.slug == tip.leagueSlug }
+                    }
+                    else -> tip.leagueSlug == f.leagueSlug
+                }
                 val matchesBanker = !f.bankerOnly || when (f.marketFocus) {
                     MarketFocusFilter.ALL -> tip.isBankerOfDay || tip.confidencePercent >= f.bankerThreshold
                     MarketFocusFilter.ONE_X_TWO -> tip.conf1X2 >= f.bankerThreshold
                     MarketFocusFilter.OVERS -> tip.confOvers >= f.bankerThreshold
                     MarketFocusFilter.GOAL_GOAL -> tip.confGoalGoal >= (f.bankerThreshold - 5).coerceAtLeast(70)
+                    MarketFocusFilter.CORRECT_SCORE -> tip.isBankerOfDay || tip.confCorrectScore >= 22
                 }
                 matchesLeague && matchesBanker
             }
@@ -140,6 +150,7 @@ class GoalEdgeViewModel(
                 MarketFocusFilter.ONE_X_TWO -> filtered.sortedByDescending { it.conf1X2 }
                 MarketFocusFilter.OVERS -> filtered.sortedByDescending { it.confOvers }
                 MarketFocusFilter.GOAL_GOAL -> filtered.sortedByDescending { it.confGoalGoal }
+                MarketFocusFilter.CORRECT_SCORE -> filtered.sortedByDescending { it.confCorrectScore }
             }
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())

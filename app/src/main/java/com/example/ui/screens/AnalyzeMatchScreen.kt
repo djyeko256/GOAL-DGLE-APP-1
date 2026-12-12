@@ -136,7 +136,7 @@ fun AnalyzeMatchScreen(
                             color = Color.White
                         )
                         Text(
-                            text = "Instant 1X2, Overs, and Goal Goal (GG) breakdown for any fixture.",
+                            text = "Instant 1X2, Overs, GG & FT Correct Score breakdown.",
                             style = MaterialTheme.typography.bodySmall,
                             color = Color.White.copy(alpha = 0.85f)
                         )
@@ -228,7 +228,7 @@ fun AnalyzeMatchScreen(
                                 color = MaterialTheme.colorScheme.onPrimary
                             )
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("Analyzing 1X2, Overs & GG...")
+                            Text("Analyzing 1X2, Overs, GG & FT Score...")
                         } else {
                             Icon(
                                 imageVector = Icons.Filled.AutoAwesome,
@@ -365,10 +365,17 @@ private fun AnalysisResultCard(
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = "Projected Score: ${analysis.predictedScore}",
+                            text = "FT Correct Score: ${analysis.predictedScore} (@${String.format(Locale.US, "%.2f", analysis.oddsCorrectScore)})",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        if (analysis.altCorrectScores.isNotBlank()) {
+                            Text(
+                                text = "Backup FT lines: ${analysis.altCorrectScores}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                     Text(
                         text = String.format(Locale.US, "@%.2f", analysis.estimatedOdds),
@@ -393,6 +400,10 @@ private fun AnalysisResultCard(
                 oddsGoalGoal = analysis.oddsGoalGoal,
                 confGoalGoal = analysis.confGoalGoal,
                 inSlipGoalGoal = "${baseId}${MarketPickType.GOAL_GOAL.idSuffix}" in slipIds,
+                predictedScore = analysis.predictedScore,
+                oddsCorrectScore = analysis.oddsCorrectScore,
+                confCorrectScore = analysis.confCorrectScore,
+                inSlipCorrectScore = "${baseId}${MarketPickType.CORRECT_SCORE.idSuffix}" in slipIds,
                 testTagPrefix = "analysis_${analysis.id}",
                 onToggleMarket = onAddToSlip
             )

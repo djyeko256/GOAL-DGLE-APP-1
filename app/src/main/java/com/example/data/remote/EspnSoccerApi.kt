@@ -128,18 +128,97 @@ data class EspnStatusTypeDto(
 
 data class LeagueOption(
     val slug: String,
-    val label: String
+    val label: String,
+    val country: String,
+    val tsdbLeagueId: String? = null,
+    val tsdbLeagueName: String? = null
+)
+
+val SUPPORTED_COUNTRIES = listOf(
+    "All",
+    "England",
+    "Italy",
+    "Spain",
+    "Denmark",
+    "Hong Kong",
+    "Norway",
+    "Netherlands",
+    "Turkey",
+    "Switzerland",
+    "Sweden"
 )
 
 val SUPPORTED_LEAGUES = listOf(
-    LeagueOption("all", "All Leagues"),
-    LeagueOption("eng.1", "Premier League"),
-    LeagueOption("esp.1", "La Liga"),
-    LeagueOption("ita.1", "Serie A"),
-    LeagueOption("ger.1", "Bundesliga"),
-    LeagueOption("fra.1", "Ligue 1"),
-    LeagueOption("uefa.champions", "Champions League")
+    LeagueOption("all", "All Leagues", "All"),
+    // England
+    LeagueOption("eng.1", "Premier League", "England"),
+    LeagueOption("eng.2", "Championship", "England"),
+    LeagueOption("eng.3", "League One", "England"),
+    LeagueOption("eng.4", "League Two", "England"),
+    LeagueOption("eng.5", "National League", "England"),
+    LeagueOption("eng.fa", "FA Cup", "England"),
+    LeagueOption("eng.league_cup", "Carabao Cup", "England"),
+    LeagueOption("eng.trophy", "EFL Trophy", "England"),
+    // Italy
+    LeagueOption("ita.1", "Serie A", "Italy"),
+    LeagueOption("ita.2", "Serie B", "Italy"),
+    LeagueOption("ita.coppa_italia", "Coppa Italia", "Italy"),
+    LeagueOption("ita.super_cup", "Supercoppa Italiana", "Italy"),
+    // Spain
+    LeagueOption("esp.1", "LaLiga", "Spain"),
+    LeagueOption("esp.2", "LaLiga 2", "Spain"),
+    LeagueOption("esp.copa_del_rey", "Copa del Rey", "Spain"),
+    LeagueOption("esp.super_cup", "Supercopa de España", "Spain"),
+    // Denmark
+    LeagueOption("den.1", "Superliga", "Denmark"),
+    LeagueOption("den.2", "1. Division", "Denmark"),
+    // Hong Kong
+    LeagueOption("tsdb.4825", "HK Premier League", "Hong Kong", tsdbLeagueId = "4825", tsdbLeagueName = "Hong-Kong Premier League"),
+    LeagueOption("tsdb.5997", "HK First Division", "Hong Kong", tsdbLeagueId = "5997", tsdbLeagueName = "Hong Kong First Division"),
+    LeagueOption("tsdb.5948", "HK FA Cup", "Hong Kong", tsdbLeagueId = "5948", tsdbLeagueName = "Hong Kong FA Cup"),
+    LeagueOption("tsdb.5947", "HK Senior Shield", "Hong Kong", tsdbLeagueId = "5947", tsdbLeagueName = "Hong Kong Senior Shield"),
+    // Norway
+    LeagueOption("nor.1", "Eliteserien", "Norway"),
+    LeagueOption("nor.2", "1. Division", "Norway"),
+    // Netherlands
+    LeagueOption("ned.1", "Eredivisie", "Netherlands"),
+    LeagueOption("ned.2", "Keuken Kampioen Divisie", "Netherlands"),
+    LeagueOption("ned.cup", "KNVB Beker", "Netherlands"),
+    // Turkey
+    LeagueOption("tur.1", "Süper Lig", "Turkey"),
+    LeagueOption("tur.2", "1. Lig", "Turkey"),
+    // Switzerland
+    LeagueOption("sui.1", "Super League", "Switzerland"),
+    LeagueOption("sui.2", "Challenge League", "Switzerland"),
+    // Sweden
+    LeagueOption("swe.1", "Allsvenskan", "Sweden"),
+    LeagueOption("swe.2", "Superettan", "Sweden")
 )
+
+val TOP_FLIGHT_LEAGUE_SLUGS = listOf(
+    "eng.1",
+    "ita.1",
+    "esp.1",
+    "den.1",
+    "tsdb.4825",
+    "nor.1",
+    "ned.1",
+    "tur.1",
+    "sui.1",
+    "swe.1"
+)
+
+fun countryForLeagueSlug(slug: String): String {
+    if (slug == "all") return "All"
+    if (slug.startsWith("country:")) return slug.removePrefix("country:")
+    return SUPPORTED_LEAGUES.firstOrNull { it.slug == slug }?.country ?: "All"
+}
+
+fun leagueLabelForSlug(slug: String): String {
+    if (slug == "all") return "All Leagues"
+    if (slug.startsWith("country:")) return "All ${slug.removePrefix("country:")}"
+    return SUPPORTED_LEAGUES.firstOrNull { it.slug == slug }?.let { "${it.country}: ${it.label}" } ?: slug
+}
 
 data class FixtureItem(
     val matchId: String,

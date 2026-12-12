@@ -43,6 +43,7 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -58,7 +59,10 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.local.DailyTipEntity
 import com.example.data.local.SlipPickEntity
+import com.example.data.remote.SUPPORTED_COUNTRIES
 import com.example.data.remote.SUPPORTED_LEAGUES
+import com.example.data.remote.TOP_FLIGHT_LEAGUE_SLUGS
+import com.example.data.remote.countryForLeagueSlug
 import com.example.data.repository.MarketPickType
 import com.example.data.repository.dateKeyOffset
 import com.example.data.repository.formatReadableDate
@@ -161,7 +165,7 @@ fun TodayTipsScreen(
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(
-                                        text = "1X2 • Overs • Goal Goal",
+                                        text = "1X2 • Overs • GG • FT Score",
                                         style = MaterialTheme.typography.labelMedium,
                                         color = Color.White
                                     )
@@ -256,50 +260,102 @@ fun TodayTipsScreen(
                                 MarketFocusFilter.ALL -> "All"
                                 MarketFocusFilter.ONE_X_TWO -> "1X2"
                                 MarketFocusFilter.OVERS -> "Overs"
-                                MarketFocusFilter.GOAL_GOAL -> "GG / NG"
+                                MarketFocusFilter.GOAL_GOAL -> "GG"
+                                MarketFocusFilter.CORRECT_SCORE -> "Score"
                             },
                             style = MaterialTheme.typography.labelMedium,
-                            maxLines = 1
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
             }
         }
 
-        // 3. League & Banker Filter Row
+        // 3. Country & Banker Filter Row + League Sub-Filter Row
         item {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                item {
-                    FilterChip(
-                        selected = bankerOnly,
-                        onClick = onToggleBankerOnly,
-                        modifier = Modifier
-                            .height(48.dp)
-                            .testTag("filter_banker_only"),
-                        label = { Text("Banker 80%+") },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Filled.Star,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
+            val activeCountry = countryForLeagueSlug(selectedLeague)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    item {
+                        FilterChip(
+                            selected = bankerOnly,
+                            onClick = onToggleBankerOnly,
+                            modifier = Modifier
+                                .height(48.dp)
+                                .testTag("filter_banker_only"),
+                            label = { Text("Banker 80%+") },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Filled.Star,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = semantic.bankerGoldContainer,
+                                selectedLabelColor = semantic.bankerGold,
+                                selectedLeadingIconColor = semantic.bankerGold
                             )
-                        },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = semantic.bankerGoldContainer,
-                            selectedLabelColor = semantic.bankerGold,
-                            selectedLeadingIconColor = semantic.bankerGold
                         )
-                    )
+                    }
+                    items(SUPPORTED_COUNTRIES, key = { "country_$it" }) { country ->
+                        val isSelected = activeCountry == country
+                        FilterChip(
+                            selected = isSelected,
+                            onClick = {
+                                val nextSlug = if (country == "All") "all" else "country:$country"
+                                onSelectLeague(nextSlug)
+                            },
+                            modifier = Modifier
+                                .height(48.dp)
+                                .testTag("country_chip_${country.lowercase().replace(" ", "_")}"),
+                            label = { Text(if (country == "All") "All Countries" else country) }
+                        )
+                    }
                 }
-                items(SUPPORTED_LEAGUES, key = { it.slug }) { league ->
-                    FilterChip(
-                        selected = selectedLeague == league.slug,
-                        onClick = { onSelectLeague(league.slug) },
-                        modifier = Modifier
-                            .height(48.dp)
-                            .testTag("league_chip_${league.slug}"),
-                        label = { Text(league.label) }
-                    )
+
+                val visibleLeagues = remember(activeCountry) {
+                    if (activeCountry == "All") {
+                        SUPPORTED_LEAGUES.filter { it.slug == "all" || it.slug in TOP_FLIGHT_LEAGUE_SLUGS }
+                    } else {
+                        SUPPORTED_LEAGUES.filter { it.country == activeCountry }
+                    }
+                }
+
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (activeCountry != "All") {
+                        val countryAllSlug = "country:$activeCountry"
+                        item(key = countryAllSlug) {
+                            FilterChip(
+                                selected = selectedLeague == countryAllSlug,
+                                onClick = { onSelectLeague(countryAllSlug) },
+                                modifier = Modifier
+                                    .height(48.dp)
+                                    .testTag("league_chip_${countryAllSlug}"),
+                                label = { Text("All $activeCountry") }
+                            )
+                        }
+                    }
+                    items(visibleLeagues, key = { it.slug }) { league ->
+                        FilterChip(
+                            selected = selectedLeague == league.slug,
+                            onClick = { onSelectLeague(league.slug) },
+                            modifier = Modifier
+                                .height(48.dp)
+                                .testTag("league_chip_${league.slug}"),
+                            label = {
+                                Text(
+                                    if (activeCountry == "All" && league.country != "All") {
+                                        "${league.country}: ${league.label}"
+                                    } else {
+                                        league.label
+                                    }
+                                )
+                            }
+                        )
+                    }
                 }
             }
         }
@@ -429,6 +485,7 @@ fun TodayTipsScreen(
                     MarketFocusFilter.ONE_X_TWO -> "1X2 Match Result Slate"
                     MarketFocusFilter.OVERS -> "Overs / Goals Market Slate"
                     MarketFocusFilter.GOAL_GOAL -> "Goal Goal (GG / NG) Slate"
+                    MarketFocusFilter.CORRECT_SCORE -> "Full-Time Correct Score Slate"
                 },
                 style = MaterialTheme.typography.titleLarge,
                 color = MaterialTheme.colorScheme.onBackground
@@ -533,6 +590,7 @@ private fun BankerSpotlightCard(
         MarketFocusFilter.ONE_X_TWO -> Triple(tip.pick1X2, tip.odds1X2, tip.conf1X2)
         MarketFocusFilter.OVERS -> Triple(tip.pickOvers, tip.oddsOvers, tip.confOvers)
         MarketFocusFilter.GOAL_GOAL -> Triple(tip.pickGoalGoal, tip.oddsGoalGoal, tip.confGoalGoal)
+        MarketFocusFilter.CORRECT_SCORE -> Triple("FT ${tip.predictedScore}", tip.oddsCorrectScore, tip.confCorrectScore)
     }
 
     Card(

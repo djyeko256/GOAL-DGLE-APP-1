@@ -48,11 +48,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.BuildConfig
 import com.example.data.local.AppThemeMode
 import com.example.data.local.UserPreferences
+import com.example.data.remote.SUPPORTED_COUNTRIES
 import com.example.data.remote.SUPPORTED_LEAGUES
+import com.example.data.remote.countryForLeagueSlug
 import com.example.ui.components.AccountSyncCard
 import com.example.ui.components.CustomerCareCard
 import com.example.ui.components.ResponsibleDisclaimerCard
@@ -215,20 +218,64 @@ fun SettingsScreen(
                 Spacer(modifier = Modifier.height(14.dp))
 
                 Text(
-                    text = "Default League Filter",
+                    text = "Default Country & League Filter",
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Spacer(modifier = Modifier.height(6.dp))
+                val settingsCountry = countryForLeagueSlug(preferences.defaultLeague)
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(SUPPORTED_LEAGUES, key = { it.slug }) { league ->
+                    items(SUPPORTED_COUNTRIES, key = { "settings_country_$it" }) { country ->
+                        FilterChip(
+                            selected = settingsCountry == country,
+                            onClick = {
+                                onSetDefaultLeague(if (country == "All") "all" else "country:$country")
+                            },
+                            modifier = Modifier
+                                .height(48.dp)
+                                .testTag("settings_country_${country.lowercase().replace(" ", "_")}"),
+                            label = { Text(if (country == "All") "All Countries" else country) }
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                val settingsLeagues = remember(settingsCountry) {
+                    if (settingsCountry == "All") {
+                        SUPPORTED_LEAGUES
+                    } else {
+                        SUPPORTED_LEAGUES.filter { it.country == settingsCountry }
+                    }
+                }
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (settingsCountry != "All") {
+                        val countryAllSlug = "country:$settingsCountry"
+                        item(key = "settings_$countryAllSlug") {
+                            FilterChip(
+                                selected = preferences.defaultLeague == countryAllSlug,
+                                onClick = { onSetDefaultLeague(countryAllSlug) },
+                                modifier = Modifier
+                                    .height(48.dp)
+                                    .testTag("settings_league_$countryAllSlug"),
+                                label = { Text("All $settingsCountry") }
+                            )
+                        }
+                    }
+                    items(settingsLeagues, key = { it.slug }) { league ->
                         FilterChip(
                             selected = preferences.defaultLeague == league.slug,
                             onClick = { onSetDefaultLeague(league.slug) },
                             modifier = Modifier
                                 .height(48.dp)
                                 .testTag("settings_league_${league.slug}"),
-                            label = { Text(league.label) }
+                            label = {
+                                Text(
+                                    if (settingsCountry == "All" && league.country != "All") {
+                                        "${league.country}: ${league.label}"
+                                    } else {
+                                        league.label
+                                    }
+                                )
+                            }
                         )
                     }
                 }
@@ -255,10 +302,13 @@ fun SettingsScreen(
                                     MarketFocusFilter.ALL -> "All"
                                     MarketFocusFilter.ONE_X_TWO -> "1X2"
                                     MarketFocusFilter.OVERS -> "Overs"
-                                    MarketFocusFilter.GOAL_GOAL -> "GG / NG"
+                                    MarketFocusFilter.GOAL_GOAL -> "GG"
+                                    MarketFocusFilter.CORRECT_SCORE -> "Score"
                                 },
                                 style = MaterialTheme.typography.labelMedium,
-                                maxLines = 1
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
@@ -399,7 +449,7 @@ fun SettingsScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Text(
-                        text = "1X2 • Overs • Goal Goal",
+                        text = "1X2 • Overs • GG • FT Score",
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.primary
                     )

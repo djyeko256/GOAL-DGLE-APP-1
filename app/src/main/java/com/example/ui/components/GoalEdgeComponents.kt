@@ -51,6 +51,7 @@ import coil.compose.SubcomposeAsyncImage
 import com.example.R
 import com.example.data.local.DailyTipEntity
 import com.example.data.repository.MarketPickType
+import com.example.data.repository.isFullTimeCorrectScoreHit
 import com.example.ui.theme.LocalGoalEdgeColors
 import com.example.ui.theme.MonoMetricMedium
 import com.example.ui.viewmodel.MarketFocusFilter
@@ -188,51 +189,79 @@ fun MarketTrioGrid(
     oddsGoalGoal: Double,
     confGoalGoal: Int,
     inSlipGoalGoal: Boolean,
+    predictedScore: String = "",
+    oddsCorrectScore: Double = 7.50,
+    confCorrectScore: Int = 22,
+    inSlipCorrectScore: Boolean = false,
     focusedMarket: MarketFocusFilter = MarketFocusFilter.ALL,
     testTagPrefix: String = "market",
     onToggleMarket: (MarketPickType) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Row(
+    Column(
         modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        MarketOptionTile(
-            marketLabel = "1X2",
-            pickValue = pick1X2,
-            odds = odds1X2,
-            confidence = conf1X2,
-            isSelectedInSlip = inSlip1X2,
-            isFocused = focusedMarket == MarketFocusFilter.ONE_X_TWO,
-            onClick = { onToggleMarket(MarketPickType.ONE_X_TWO) },
-            modifier = Modifier
-                .weight(1f)
-                .testTag("${testTagPrefix}_1x2")
-        )
-        MarketOptionTile(
-            marketLabel = "OVERS",
-            pickValue = pickOvers,
-            odds = oddsOvers,
-            confidence = confOvers,
-            isSelectedInSlip = inSlipOvers,
-            isFocused = focusedMarket == MarketFocusFilter.OVERS,
-            onClick = { onToggleMarket(MarketPickType.OVERS) },
-            modifier = Modifier
-                .weight(1f)
-                .testTag("${testTagPrefix}_overs")
-        )
-        MarketOptionTile(
-            marketLabel = "GOAL GOAL",
-            pickValue = pickGoalGoal,
-            odds = oddsGoalGoal,
-            confidence = confGoalGoal,
-            isSelectedInSlip = inSlipGoalGoal,
-            isFocused = focusedMarket == MarketFocusFilter.GOAL_GOAL,
-            onClick = { onToggleMarket(MarketPickType.GOAL_GOAL) },
-            modifier = Modifier
-                .weight(1f)
-                .testTag("${testTagPrefix}_gg")
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            MarketOptionTile(
+                marketLabel = "1X2",
+                pickValue = pick1X2,
+                odds = odds1X2,
+                confidence = conf1X2,
+                isSelectedInSlip = inSlip1X2,
+                isFocused = focusedMarket == MarketFocusFilter.ONE_X_TWO,
+                onClick = { onToggleMarket(MarketPickType.ONE_X_TWO) },
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("${testTagPrefix}_1x2")
+            )
+            MarketOptionTile(
+                marketLabel = "OVERS",
+                pickValue = pickOvers,
+                odds = oddsOvers,
+                confidence = confOvers,
+                isSelectedInSlip = inSlipOvers,
+                isFocused = focusedMarket == MarketFocusFilter.OVERS,
+                onClick = { onToggleMarket(MarketPickType.OVERS) },
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("${testTagPrefix}_overs")
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            MarketOptionTile(
+                marketLabel = "GOAL GOAL",
+                pickValue = pickGoalGoal,
+                odds = oddsGoalGoal,
+                confidence = confGoalGoal,
+                isSelectedInSlip = inSlipGoalGoal,
+                isFocused = focusedMarket == MarketFocusFilter.GOAL_GOAL,
+                onClick = { onToggleMarket(MarketPickType.GOAL_GOAL) },
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("${testTagPrefix}_gg")
+            )
+            if (predictedScore.isNotBlank()) {
+                MarketOptionTile(
+                    marketLabel = "FT SCORE",
+                    pickValue = "FT $predictedScore",
+                    odds = oddsCorrectScore,
+                    confidence = confCorrectScore,
+                    isSelectedInSlip = inSlipCorrectScore,
+                    isFocused = focusedMarket == MarketFocusFilter.CORRECT_SCORE,
+                    onClick = { onToggleMarket(MarketPickType.CORRECT_SCORE) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("${testTagPrefix}_cs")
+                )
+            }
+        }
     }
 }
 
@@ -338,12 +367,14 @@ fun TipPickCard(
         MarketFocusFilter.ONE_X_TWO -> Triple(tip.pick1X2, tip.odds1X2, tip.conf1X2)
         MarketFocusFilter.OVERS -> Triple(tip.pickOvers, tip.oddsOvers, tip.confOvers)
         MarketFocusFilter.GOAL_GOAL -> Triple(tip.pickGoalGoal, tip.oddsGoalGoal, tip.confGoalGoal)
+        MarketFocusFilter.CORRECT_SCORE -> Triple("FT ${tip.predictedScore}", tip.oddsCorrectScore, tip.confCorrectScore)
     }
     val activeMarketType = when (focusedMarket) {
         MarketFocusFilter.ALL -> MarketPickType.PRIMARY
         MarketFocusFilter.ONE_X_TWO -> MarketPickType.ONE_X_TWO
         MarketFocusFilter.OVERS -> MarketPickType.OVERS
         MarketFocusFilter.GOAL_GOAL -> MarketPickType.GOAL_GOAL
+        MarketFocusFilter.CORRECT_SCORE -> MarketPickType.CORRECT_SCORE
     }
     val activeInSlip = "${tip.id}${activeMarketType.idSuffix}" in slipIds
 
@@ -499,7 +530,7 @@ fun TipPickCard(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            // Dedicated 1X2 / Overs / Goal Goal Trio Grid (tap any market to add to slip)
+            // Dedicated 1X2 / Overs / Goal Goal / FT Correct Score Grid (tap any market to add to slip)
             MarketTrioGrid(
                 pick1X2 = tip.pick1X2,
                 odds1X2 = tip.odds1X2,
@@ -513,6 +544,10 @@ fun TipPickCard(
                 oddsGoalGoal = tip.oddsGoalGoal,
                 confGoalGoal = tip.confGoalGoal,
                 inSlipGoalGoal = "${tip.id}${MarketPickType.GOAL_GOAL.idSuffix}" in slipIds,
+                predictedScore = tip.predictedScore,
+                oddsCorrectScore = tip.oddsCorrectScore,
+                confCorrectScore = tip.confCorrectScore,
+                inSlipCorrectScore = "${tip.id}${MarketPickType.CORRECT_SCORE.idSuffix}" in slipIds,
                 focusedMarket = focusedMarket,
                 testTagPrefix = "tip_${tip.matchId}",
                 onToggleMarket = onToggleSlipMarket
@@ -543,15 +578,30 @@ fun TipPickCard(
 
             Spacer(modifier = Modifier.height(10.dp))
 
+            val correctScoreHit = isFullTimeCorrectScoreHit(
+                predictedScore = tip.predictedScore,
+                homeScore = tip.homeScore,
+                awayScore = tip.awayScore,
+                matchStatus = tip.matchStatus
+            )
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = "Proj: ${tip.predictedScore} • Tap 1X2/Overs/GG to add",
+                    text = when (correctScoreHit) {
+                        true -> "FT ${tip.homeScore} - ${tip.awayScore} • Correct Score WON!"
+                        false -> "FT ${tip.homeScore} - ${tip.awayScore} • Proj CS: ${tip.predictedScore}"
+                        null -> "FT Score: ${tip.predictedScore} (@${String.format(Locale.US, "%.2f", tip.oddsCorrectScore)})"
+                    },
                     style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = if (correctScoreHit == true) {
+                        semantic.wonBadge
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
