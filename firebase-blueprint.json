@@ -1,0 +1,369 @@
+{
+  "entities": {
+    "TrackedTip": {
+      "title": "TrackedTip",
+      "description": "A user-bookmarked or outcome-tracked football prediction tip synced to Cloud Firestore.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the tip owner."
+        },
+        "dateKey": {
+          "type": "string",
+          "description": "Match slate date in YYYY-MM-DD format."
+        },
+        "matchId": {
+          "type": "string",
+          "description": "External fixture identifier."
+        },
+        "leagueSlug": {
+          "type": "string",
+          "description": "League filter slug."
+        },
+        "leagueName": {
+          "type": "string",
+          "description": "Human-readable league name."
+        },
+        "homeTeam": {
+          "type": "string",
+          "description": "Home club name."
+        },
+        "awayTeam": {
+          "type": "string",
+          "description": "Away club name."
+        },
+        "kickoffDisplay": {
+          "type": "string",
+          "description": "Formatted kickoff label."
+        },
+        "recommendedPick": {
+          "type": "string",
+          "description": "Primary AI betting recommendation."
+        },
+        "marketCategory": {
+          "type": "string",
+          "description": "Primary market category."
+        },
+        "confidencePercent": {
+          "type": "integer",
+          "description": "Confidence percentage from 1 to 100."
+        },
+        "riskLevel": {
+          "type": "string",
+          "enum": ["Low", "Medium", "High"],
+          "description": "Risk rating."
+        },
+        "estimatedOdds": {
+          "type": "number",
+          "description": "Decimal odds for the primary recommendation."
+        },
+        "bankerPick": {
+          "type": "boolean",
+          "description": "Whether this tip is marked as a Banker pick."
+        },
+        "keyReason": {
+          "type": "string",
+          "description": "Short rationale for the recommendation."
+        },
+        "alternativeSafePick": {
+          "type": "string",
+          "description": "Safer backup market pick."
+        },
+        "predictedScore": {
+          "type": "string",
+          "description": "Projected match scoreline."
+        },
+        "pick1X2": {
+          "type": "string",
+          "description": "1X2 market recommendation."
+        },
+        "odds1X2": {
+          "type": "number",
+          "description": "1X2 decimal odds."
+        },
+        "conf1X2": {
+          "type": "integer",
+          "description": "1X2 confidence percentage."
+        },
+        "pickOvers": {
+          "type": "string",
+          "description": "Overs/Unders market recommendation."
+        },
+        "oddsOvers": {
+          "type": "number",
+          "description": "Overs decimal odds."
+        },
+        "confOvers": {
+          "type": "integer",
+          "description": "Overs confidence percentage."
+        },
+        "pickGoalGoal": {
+          "type": "string",
+          "description": "Goal Goal (BTTS) recommendation."
+        },
+        "oddsGoalGoal": {
+          "type": "number",
+          "description": "Goal Goal decimal odds."
+        },
+        "confGoalGoal": {
+          "type": "integer",
+          "description": "Goal Goal confidence percentage."
+        },
+        "bookmarked": {
+          "type": "boolean",
+          "description": "Whether the user bookmarked this tip."
+        },
+        "outcomeStatus": {
+          "type": "string",
+          "enum": ["PENDING", "WON", "LOST"],
+          "description": "Tracked settlement status."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation timestamp set via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last update timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "dateKey",
+        "matchId",
+        "leagueSlug",
+        "leagueName",
+        "homeTeam",
+        "awayTeam",
+        "kickoffDisplay",
+        "recommendedPick",
+        "marketCategory",
+        "confidencePercent",
+        "riskLevel",
+        "estimatedOdds",
+        "bankerPick",
+        "keyReason",
+        "alternativeSafePick",
+        "predictedScore",
+        "pick1X2",
+        "odds1X2",
+        "conf1X2",
+        "pickOvers",
+        "oddsOvers",
+        "confOvers",
+        "pickGoalGoal",
+        "oddsGoalGoal",
+        "confGoalGoal",
+        "bookmarked",
+        "outcomeStatus",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SlipPick": {
+      "title": "SlipPick",
+      "description": "A selection saved in the user's accumulator bet slip.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the slip owner."
+        },
+        "matchTitle": {
+          "type": "string",
+          "description": "Fixture title (Home vs Away)."
+        },
+        "leagueName": {
+          "type": "string",
+          "description": "League display name."
+        },
+        "pickLabel": {
+          "type": "string",
+          "description": "Selected market outcome label."
+        },
+        "marketTag": {
+          "type": "string",
+          "description": "Market category tag (Banker, 1X2, Overs, Goal Goal)."
+        },
+        "odds": {
+          "type": "number",
+          "description": "Decimal odds for this selection."
+        },
+        "confidencePercent": {
+          "type": "integer",
+          "description": "Confidence percentage for this selection."
+        },
+        "dateKey": {
+          "type": "string",
+          "description": "Match date in YYYY-MM-DD format."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation timestamp set via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Update timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "matchTitle",
+        "leagueName",
+        "pickLabel",
+        "marketTag",
+        "odds",
+        "confidencePercent",
+        "dateKey",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CustomAnalysis": {
+      "title": "CustomAnalysis",
+      "description": "A custom AI match breakdown saved by the user.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner."
+        },
+        "homeTeam": {
+          "type": "string",
+          "description": "Home team name."
+        },
+        "awayTeam": {
+          "type": "string",
+          "description": "Away team name."
+        },
+        "leagueName": {
+          "type": "string",
+          "description": "Competition or league name."
+        },
+        "userNotes": {
+          "type": "string",
+          "description": "Optional user notes or context."
+        },
+        "safestPick": {
+          "type": "string",
+          "description": "Primary safest pick."
+        },
+        "confidencePercent": {
+          "type": "integer",
+          "description": "Overall confidence percentage."
+        },
+        "estimatedOdds": {
+          "type": "number",
+          "description": "Estimated decimal odds."
+        },
+        "pick1X2": {
+          "type": "string",
+          "description": "1X2 market pick."
+        },
+        "odds1X2": {
+          "type": "number",
+          "description": "1X2 decimal odds."
+        },
+        "conf1X2": {
+          "type": "integer",
+          "description": "1X2 confidence."
+        },
+        "pickOvers": {
+          "type": "string",
+          "description": "Overs market pick."
+        },
+        "oddsOvers": {
+          "type": "number",
+          "description": "Overs decimal odds."
+        },
+        "confOvers": {
+          "type": "integer",
+          "description": "Overs confidence."
+        },
+        "pickGoalGoal": {
+          "type": "string",
+          "description": "Goal Goal market pick."
+        },
+        "oddsGoalGoal": {
+          "type": "number",
+          "description": "Goal Goal decimal odds."
+        },
+        "confGoalGoal": {
+          "type": "integer",
+          "description": "Goal Goal confidence."
+        },
+        "predictedScore": {
+          "type": "string",
+          "description": "Predicted scoreline."
+        },
+        "tacticalSummary": {
+          "type": "string",
+          "description": "Tactical analysis summary."
+        },
+        "riskFactors": {
+          "type": "string",
+          "description": "Key risk factors."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation timestamp set via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Update timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "homeTeam",
+        "awayTeam",
+        "leagueName",
+        "userNotes",
+        "safestPick",
+        "confidencePercent",
+        "estimatedOdds",
+        "pick1X2",
+        "odds1X2",
+        "conf1X2",
+        "pickOvers",
+        "oddsOvers",
+        "confOvers",
+        "pickGoalGoal",
+        "oddsGoalGoal",
+        "confGoalGoal",
+        "predictedScore",
+        "tacticalSummary",
+        "riskFactors",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/tracked_tips/{tipId}": {
+      "schema": {
+        "$ref": "#/entities/TrackedTip"
+      },
+      "description": "Per-user bookmarked and settled daily tips synced across devices."
+    },
+    "/users/{userId}/slip_picks/{slipId}": {
+      "schema": {
+        "$ref": "#/entities/SlipPick"
+      },
+      "description": "Per-user accumulator bet slip selections."
+    },
+    "/users/{userId}/custom_analyses/{analysisId}": {
+      "schema": {
+        "$ref": "#/entities/CustomAnalysis"
+      },
+      "description": "Per-user saved custom match analyses."
+    }
+  }
+}

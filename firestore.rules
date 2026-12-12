@@ -1,0 +1,243 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isNonEmptyString(val, maxLen) {
+      return val is string && val.size() >= 1 && val.size() <= maxLen;
+    }
+
+    function isBoundedString(val, maxLen) {
+      return val is string && val.size() <= maxLen;
+    }
+
+    function isValidConfidence(val) {
+      return val is int && val >= 0 && val <= 100;
+    }
+
+    function isValidOdds(val) {
+      return (val is float || val is int) && val >= 1.0 && val <= 1000.0;
+    }
+
+    function isValidTrackedTip(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             isNonEmptyString(data.dateKey, 20) &&
+             isNonEmptyString(data.matchId, 128) &&
+             isNonEmptyString(data.leagueSlug, 64) &&
+             isNonEmptyString(data.leagueName, 120) &&
+             isNonEmptyString(data.homeTeam, 120) &&
+             isNonEmptyString(data.awayTeam, 120) &&
+             isBoundedString(data.kickoffDisplay, 64) &&
+             isNonEmptyString(data.recommendedPick, 120) &&
+             isNonEmptyString(data.marketCategory, 64) &&
+             isValidConfidence(data.confidencePercent) &&
+             data.riskLevel in ['Low', 'Medium', 'High'] &&
+             isValidOdds(data.estimatedOdds) &&
+             data.bankerPick is bool &&
+             isBoundedString(data.keyReason, 500) &&
+             isBoundedString(data.alternativeSafePick, 120) &&
+             isBoundedString(data.predictedScore, 32) &&
+             isBoundedString(data.pick1X2, 120) &&
+             isValidOdds(data.odds1X2) &&
+             isValidConfidence(data.conf1X2) &&
+             isBoundedString(data.pickOvers, 120) &&
+             isValidOdds(data.oddsOvers) &&
+             isValidConfidence(data.confOvers) &&
+             isBoundedString(data.pickGoalGoal, 120) &&
+             isValidOdds(data.oddsGoalGoal) &&
+             isValidConfidence(data.confGoalGoal) &&
+             data.bookmarked is bool &&
+             data.outcomeStatus in ['PENDING', 'WON', 'LOST'] &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp;
+    }
+
+    function isValidSlipPick(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             isNonEmptyString(data.matchTitle, 250) &&
+             isNonEmptyString(data.leagueName, 120) &&
+             isNonEmptyString(data.pickLabel, 120) &&
+             isNonEmptyString(data.marketTag, 64) &&
+             isValidOdds(data.odds) &&
+             isValidConfidence(data.confidencePercent) &&
+             isNonEmptyString(data.dateKey, 20) &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp;
+    }
+
+    function isValidCustomAnalysis(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             isNonEmptyString(data.homeTeam, 120) &&
+             isNonEmptyString(data.awayTeam, 120) &&
+             isNonEmptyString(data.leagueName, 120) &&
+             isBoundedString(data.userNotes, 1000) &&
+             isNonEmptyString(data.safestPick, 120) &&
+             isValidConfidence(data.confidencePercent) &&
+             isValidOdds(data.estimatedOdds) &&
+             isBoundedString(data.pick1X2, 120) &&
+             isValidOdds(data.odds1X2) &&
+             isValidConfidence(data.conf1X2) &&
+             isBoundedString(data.pickOvers, 120) &&
+             isValidOdds(data.oddsOvers) &&
+             isValidConfidence(data.confOvers) &&
+             isBoundedString(data.pickGoalGoal, 120) &&
+             isValidOdds(data.oddsGoalGoal) &&
+             isValidConfidence(data.confGoalGoal) &&
+             isBoundedString(data.predictedScore, 32) &&
+             isBoundedString(data.tacticalSummary, 2000) &&
+             isBoundedString(data.riskFactors, 1000) &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp;
+    }
+
+    match /users/{userId}/tracked_tips/{tipId} {
+      allow get: if isOwner(userId) && isValidId(tipId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(tipId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'dateKey', 'matchId', 'leagueSlug', 'leagueName',
+                         'homeTeam', 'awayTeam', 'kickoffDisplay', 'recommendedPick',
+                         'marketCategory', 'confidencePercent', 'riskLevel', 'estimatedOdds',
+                         'bankerPick', 'keyReason', 'alternativeSafePick', 'predictedScore',
+                         'pick1X2', 'odds1X2', 'conf1X2', 'pickOvers', 'oddsOvers', 'confOvers',
+                         'pickGoalGoal', 'oddsGoalGoal', 'confGoalGoal',
+                         'bookmarked', 'outcomeStatus', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'dateKey', 'matchId', 'leagueSlug', 'leagueName',
+                         'homeTeam', 'awayTeam', 'kickoffDisplay', 'recommendedPick',
+                         'marketCategory', 'confidencePercent', 'riskLevel', 'estimatedOdds',
+                         'bankerPick', 'keyReason', 'alternativeSafePick', 'predictedScore',
+                         'pick1X2', 'odds1X2', 'conf1X2', 'pickOvers', 'oddsOvers', 'confOvers',
+                         'pickGoalGoal', 'oddsGoalGoal', 'confGoalGoal',
+                         'bookmarked', 'outcomeStatus', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().createdAt <= request.time &&
+                       incoming().updatedAt <= request.time &&
+                       isValidTrackedTip(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(tipId) &&
+                       isValidTrackedTip(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt <= request.time &&
+                       (
+                         // Action: Toggle bookmark or settle outcome
+                         incoming().diff(existing()).affectedKeys().hasOnly(['bookmarked', 'outcomeStatus', 'updatedAt']) ||
+                         incoming().diff(existing()).affectedKeys().hasOnly(['bookmarked', 'updatedAt']) ||
+                         incoming().diff(existing()).affectedKeys().hasOnly(['outcomeStatus', 'updatedAt']) ||
+                         // Action: Refresh live score / AI metadata while preserving ownership & creation time
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'kickoffDisplay', 'recommendedPick', 'marketCategory', 'confidencePercent',
+                           'riskLevel', 'estimatedOdds', 'bankerPick', 'keyReason',
+                           'alternativeSafePick', 'predictedScore', 'pick1X2', 'odds1X2', 'conf1X2',
+                           'pickOvers', 'oddsOvers', 'confOvers', 'pickGoalGoal', 'oddsGoalGoal',
+                           'confGoalGoal', 'bookmarked', 'outcomeStatus', 'updatedAt'
+                         ])
+                       );
+
+      allow delete: if isOwner(userId) && isValidId(tipId);
+    }
+
+    match /users/{userId}/slip_picks/{slipId} {
+      allow get: if isOwner(userId) && isValidId(slipId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(slipId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'matchTitle', 'leagueName', 'pickLabel',
+                         'marketTag', 'odds', 'confidencePercent', 'dateKey',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'matchTitle', 'leagueName', 'pickLabel',
+                         'marketTag', 'odds', 'confidencePercent', 'dateKey',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().createdAt <= request.time &&
+                       incoming().updatedAt <= request.time &&
+                       isValidSlipPick(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(slipId) &&
+                       isValidSlipPick(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt <= request.time &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'matchTitle', 'leagueName', 'pickLabel', 'marketTag',
+                         'odds', 'confidencePercent', 'dateKey', 'updatedAt'
+                       ]);
+
+      allow delete: if isOwner(userId) && isValidId(slipId);
+    }
+
+    match /users/{userId}/custom_analyses/{analysisId} {
+      allow get: if isOwner(userId) && isValidId(analysisId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(analysisId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'homeTeam', 'awayTeam', 'leagueName', 'userNotes',
+                         'safestPick', 'confidencePercent', 'estimatedOdds',
+                         'pick1X2', 'odds1X2', 'conf1X2',
+                         'pickOvers', 'oddsOvers', 'confOvers',
+                         'pickGoalGoal', 'oddsGoalGoal', 'confGoalGoal',
+                         'predictedScore', 'tacticalSummary', 'riskFactors',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'homeTeam', 'awayTeam', 'leagueName', 'userNotes',
+                         'safestPick', 'confidencePercent', 'estimatedOdds',
+                         'pick1X2', 'odds1X2', 'conf1X2',
+                         'pickOvers', 'oddsOvers', 'confOvers',
+                         'pickGoalGoal', 'oddsGoalGoal', 'confGoalGoal',
+                         'predictedScore', 'tacticalSummary', 'riskFactors',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().createdAt <= request.time &&
+                       incoming().updatedAt <= request.time &&
+                       isValidCustomAnalysis(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(analysisId) &&
+                       isValidCustomAnalysis(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt <= request.time &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'userNotes', 'updatedAt'
+                       ]);
+
+      allow delete: if isOwner(userId) && isValidId(analysisId);
+    }
+  }
+}
